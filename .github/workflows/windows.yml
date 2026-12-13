@@ -1,0 +1,39 @@
+name: Windows
+on:
+  pull_request:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Check source and test file operations
+        run: |
+          go vet ./...
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go test -v ./...
+      - name: Test browser flow with disposable photos
+        run: |
+          npm ci --prefix checks --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go test -c -o browser.test.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node checks/browser.cjs
+      - name: Build standalone executable
+        run: go build -trimpath -ldflags="-s -w" -o BoothSelect.exe .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BoothSelect-Windows-x64
+          path: BoothSelect.exe
+          if-no-files-found: error
+          retention-days: 14

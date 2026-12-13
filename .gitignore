@@ -1,0 +1,10 @@
+.serena/
+dist/
+*.exe
+*.test
+*.jpg
+*.jpeg
+*.png
+.DS_Store
+
+node_modules/
