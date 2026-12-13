@@ -212,18 +212,15 @@ func scan(dir, store string) (*Album, error) {
 		timed := true
 		for _, item := range files {
 			name := item.Name()
-			if !item.Type().IsRegular() || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "~") {
+			if !isPicture(item) {
 				continue
 			}
-			switch strings.ToLower(filepath.Ext(name)) {
-			case ".jpg", ".jpeg", ".png":
-				p := inspect(root, dir+"/"+name)
-				if p.Path == "" {
-					continue
-				}
-				timed = timed && p.Taken != ""
-				a.Photos = append(a.Photos, p)
+			p := inspect(root, dir+"/"+name)
+			if p.Path == "" {
+				continue
 			}
+			timed = timed && p.Taken != ""
+			a.Photos = append(a.Photos, p)
 		}
 		a.ByTime[dir] = timed && len(a.Photos) > start
 		slices.SortFunc(a.Photos[start:], func(x, y Photo) int {

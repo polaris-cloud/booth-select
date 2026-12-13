@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"os/exec"
+	"syscall"
 
 	"golang.org/x/sys/windows"
 )
@@ -32,7 +33,19 @@ func publish(src, dst string) error {
 	return windows.MoveFile(from, to)
 }
 func browser(url string) error {
-	return exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", url).Start()
+	ptr, err := windows.UTF16PtrFromString(url)
+	if err != nil {
+		return err
+	}
+	return windows.ShellExecute(0, nil, ptr, nil, nil, windows.SW_SHOWNORMAL)
+}
+func hidePickerConsole(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+}
+func startupError(err error) {
+	body, _ := windows.UTF16PtrFromString(err.Error())
+	title, _ := windows.UTF16PtrFromString("BoothSelect 启动失败")
+	windows.MessageBox(0, body, title, windows.MB_OK|windows.MB_ICONERROR)
 }
 func chooseDir() (string, error) {
 	return runPicker("powershell.exe", "-NoProfile", "-STA", "-Command", `

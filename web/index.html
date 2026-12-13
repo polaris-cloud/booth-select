@@ -7,6 +7,7 @@
     <link rel="icon" href="/mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
     <script src="/app.js" defer></script>
+    <script src="/settings.js" defer></script>
   </head>
   <body>
     <header>
@@ -16,7 +17,14 @@
         >
       </div>
       <div class="grow"></div>
-      <span class="offline"><i></i> 本机离线模式</span>
+      <span class="offline"><i></i> 本机选片</span>
+      <button
+        id="settings"
+        class="icon"
+        data-icon="settings"
+        title="本机设置"
+        aria-label="本机设置"
+      ></button>
       <button
         id="help"
         class="icon"
@@ -36,13 +44,14 @@
       <div class="intro">
         <img class="art" src="/prints.svg" alt="" />
         <h1>开始选片</h1>
-        <p>选择 dslrBooth 活动文件夹，浏览拼版和原片。</p>
+        <p id="introText">选择 dslrBooth 活动文件夹，浏览拼版和原片。</p>
         <button id="open" class="primary big" data-icon="folder">
           选择活动文件夹
         </button>
         <div class="formats">
           Prints &nbsp; / &nbsp; Originals <b>·</b> JPG &nbsp; JPEG &nbsp; PNG
         </div>
+        <button id="quickSetup" class="link">设置自动查找当天活动</button>
       </div>
       <footer>
         <span data-icon="shield">照片仅在本机处理，原文件保持不变</span>

@@ -278,13 +278,25 @@ func TestBrowserFixture(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	s := &server{store: store, secret: nonce(), stop: cancel}
-	first := true
+	root := filepath.Join(filepath.Dir(event), "Events")
+	must(t, os.Mkdir(root, 0700))
+	must(t, os.Rename(event, filepath.Join(root, filepath.Base(event))))
+	temp := t.TempDir()
+	second, _, _ := fixture(t)
+	choices := []string{root, out, temp, out}
 	s.picker = func() (string, error) {
-		if first {
-			first = false
-			return event, nil
+		if len(choices) == 0 {
+			return "", nil
 		}
-		return out, nil
+		choice := choices[0]
+		choices = choices[1:]
+		if choice == temp {
+			// Model a second session appearing while the first is being reviewed.
+			if err := os.Rename(second, filepath.Join(root, "第二场")); err != nil {
+				return "", err
+			}
+		}
+		return choice, nil
 	}
 	ts := httptest.NewUnstartedServer(nil)
 	s.host = ts.Listener.Addr().String()

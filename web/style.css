@@ -612,3 +612,112 @@ progress {
     padding: 0 6px;
   }
 }
+#settings {
+  position: relative;
+}
+#settings.update::after {
+  content: "";
+  position: absolute;
+  right: 5px;
+  top: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+#quickSetup {
+  margin-top: 14px;
+  color: var(--accent);
+  font-size: 14px;
+}
+.preferences,
+.eventList {
+  white-space: normal;
+}
+.preference {
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+}
+.preference:first-child {
+  padding-top: 0;
+}
+.preference:last-child {
+  padding-bottom: 0;
+  border: none;
+}
+.pickLine,
+.versionLine,
+.eventChoice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pickLine strong {
+  color: #fff;
+  margin-right: auto;
+}
+.pickLine button {
+  font-size: 14px;
+  min-height: 38px;
+  padding: 0 14px;
+}
+.pick,
+.eventChoice {
+  background: #333739;
+}
+.pick[aria-checked="true"] {
+  color: var(--accent);
+  background: #39432c;
+}
+#content .savedPath,
+#content .emptyPath,
+.outputPath {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  background: #161819;
+  border-radius: 7px;
+  color: #dce0df;
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+#content .emptyPath {
+  color: var(--muted);
+}
+.versionLine {
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.versionLine a {
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 13px;
+}
+#checkStatus:not(:empty) {
+  display: block;
+  color: #e3e5da;
+  margin-top: 6px;
+}
+.eventChoice {
+  width: 100%;
+  padding: 14px 16px;
+  justify-content: space-between;
+  margin-top: 10px;
+  text-align: left;
+}
+.eventChoice strong {
+  white-space: pre-wrap;
+}
+.eventChoice small {
+  flex-shrink: 0;
+}
+@media (max-width: 520px) {
+  #panel {
+    padding: 18px;
+  }
+  .eventChoice {
+    flex-wrap: wrap;
+  }
+  #actions button {
+    padding: 0 10px;
+  }
+}

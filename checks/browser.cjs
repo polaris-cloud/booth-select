@@ -37,7 +37,13 @@ async function run() {
     await page.goto(await fixtureURL());
     await page.locator("#welcome").waitFor();
 
-    await click("#open");
+    await click("#quickSetup");
+    await click(".preference:nth-child(1) .pick");
+    await page.locator(".savedPath").waitFor();
+    await click(".preference:nth-child(2) .pick");
+    await page.locator(".savedPath").nth(1).waitFor();
+    await text("完成");
+    await page.reload();
     await page.locator("#p0 img").waitFor();
     await page.waitForFunction(() =>
       [...document.querySelectorAll(".photo img")].every(
@@ -91,10 +97,49 @@ async function run() {
     await click("#review");
     await page.getByText(/交付 7 张/).waitFor();
 
+    await page.locator(".outputPath").waitFor();
+    assert.match(
+      await page.locator(".outputPath").innerText(),
+      /示例 活动-交付$/,
+    );
+    await text("仅本次改选");
+    await page.locator("#heading").getByText("确认导出").waitFor();
+    await text("确认并导出");
+    await page.getByText("交付文件已生成").waitFor();
+    await text("完成");
+    await click("#review");
+    await page.locator(".outputPath").waitFor();
+    assert.match(
+      await page.locator(".outputPath").innerText(),
+      /示例 活动-交付$/,
+    );
+    await text("确认并导出");
+    await page.getByText("交付文件已生成").waitFor();
+    await text("完成");
+    await click("#review");
+    await page.locator(".outputPath").waitFor();
+    assert.match(
+      await page.locator(".outputPath").innerText(),
+      /示例 活动-交付-2$/,
+    );
+    await text("返回选片");
+    await click("#switch");
+    await page.locator(".eventChoice").nth(1).waitFor();
+    await text("第二场");
+    await page.locator("#name").getByText("第二场").waitFor();
+    assert.equal(await page.locator(".out").count(), 0);
+    await click("#settings");
+    await page.locator(".preference:nth-child(2) .link").click();
+    await page.locator(".emptyPath").waitFor();
+    await text("完成");
+    await click("#review");
     await text("选择保存位置");
     await text("确认并导出");
     await page.getByText("交付文件已生成").waitFor();
     await text("完成");
+    console.log(
+      "PASS saved folders, automatic entry, temporary destination, naming conflicts, multiple events and manual export",
+    );
     console.log(
       "PASS grid, keyboard, multi, shift, undo, persistence, narrow layout, export 7 photos",
     );

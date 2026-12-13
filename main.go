@@ -22,6 +22,8 @@ import (
 	"time"
 )
 
+//go:generate go run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64
+
 //go:embed web/*
 var web embed.FS
 
@@ -29,6 +31,8 @@ type server struct {
 	mu                  sync.Mutex
 	host, secret, store string
 	album               *Album
+	settings            Settings
+	events              []Event
 	target              string
 	picker              func() (string, error)
 	stop                context.CancelFunc
@@ -37,7 +41,9 @@ type server struct {
 }
 
 func runPicker(cmd string, args ...string) (string, error) {
-	result, err := exec.Command(cmd, args...).Output()
+	proc := exec.Command(cmd, args...)
+	hidePickerConsole(proc)
+	result, err := proc.Output()
 	if err != nil {
 		return "", errors.New("无法打开系统文件夹选择器，请检查系统权限")
 	}
@@ -51,22 +57,39 @@ func (s *server) report(p Progress) {
 }
 
 type request struct {
-	ID, Revision string
-	Target       string
-	Excluded     []int
+	ID, Revision   string
+	Target         string
+	Excluded       []int
+	Event          string
+	Clear, Enabled bool
 }
 
 func (s *server) action(op string, req request) (any, error) {
 	a := s.album
 	switch op {
+	case "settings":
+		return struct {
+			Settings
+			Version string
+		}{s.settings, version}, nil
+	case "root", "output", "toggle-updates":
+		return s.configure(op, req)
+	case "today":
+		return s.discover(time.Now())
 	case "current":
 		return a, nil
 	case "exit":
 		s.stop()
 		return true, nil
-	case "open", "reload":
+	case "open", "reload", "event":
 		var path string
-		if op == "open" {
+		if op == "event" {
+			selected, err := s.eventPath(req.Event, time.Now())
+			if err != nil {
+				return nil, err
+			}
+			path = selected
+		} else if op == "open" {
 			selected, err := s.picker()
 			if err != nil || selected == "" {
 				return nil, err
@@ -83,6 +106,7 @@ func (s *server) action(op string, req request) (any, error) {
 			return nil, err
 		}
 		s.album = next
+		s.events = nil
 		s.target = ""
 		return next, nil
 	}
@@ -99,16 +123,23 @@ func (s *server) action(op string, req request) (any, error) {
 		}
 		s.target = ""
 		return a.Revision, nil
+	case "default":
+		target, err := s.defaultDestination(a)
+		s.target = target
+		return target, err
 	case "destination":
 		parent, err := s.picker()
 		if err != nil || parent == "" {
 			return nil, err
 		}
-		s.target, err = destination(a, parent)
+		s.target, err = s.deliveryPath(a, parent)
 		return s.target, err
 	case "export":
 		if req.Target == "" || req.Target != s.target {
 			return nil, errors.New("交付位置已改变，请返回并重新确认")
+		}
+		if actual, err := s.deliveryPath(a, filepath.Dir(s.target)); err != nil || actual != s.target {
+			return nil, errors.New("交付位置不可用或已被占用，请重新确认")
 		}
 		if err := a.export(s.target, s.report); err != nil {
 			return nil, err
@@ -127,6 +158,10 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	op := r.PathValue("op")
+	if op == "updates" {
+		json.NewEncoder(w).Encode(s.updateStatus(r.Context()))
+		return
+	}
 	if op == "progress" {
 		s.progressMu.Lock()
 		defer s.progressMu.Unlock()
@@ -233,7 +268,11 @@ func run() error {
 	defer listener.Close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	s := &server{store: store, host: listener.Addr().String(), secret: nonce(), picker: chooseDir, stop: stop}
+	settings, err := readSettings(store)
+	if err != nil {
+		return err
+	}
+	s := &server{store: store, host: listener.Addr().String(), secret: nonce(), picker: chooseDir, stop: stop, settings: settings}
 	if err = os.WriteFile(record, []byte(s.secret), 0600); err != nil {
 		return err
 	}
@@ -243,8 +282,10 @@ func run() error {
 	go func() { done <- srv.Serve(listener) }()
 	url := "http://" + s.host + "/#" + s.secret
 	fmt.Println("BoothSelect 已启动。请保留本窗口，退出请按 Ctrl+C 或点击网页中的退出。")
-	if *off || browser(url) != nil {
+	if *off {
 		fmt.Println(url)
+	} else if err = browser(url); err != nil {
+		return fmt.Errorf("无法打开默认浏览器，请检查系统浏览器设置：%w", err)
 	}
 	select {
 	case <-ctx.Done():
@@ -256,8 +297,7 @@ func run() error {
 
 func main() {
 	if err := run(); err != nil {
-		fmt.Println("BoothSelect 启动失败：", err, "\n按回车键关闭。")
-		fmt.Scanln()
+		startupError(err)
 		os.Exit(1)
 	}
 }

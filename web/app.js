@@ -1,6 +1,8 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const paths = {
+  settings:
+    "M3 7h5m4 0h9M3 17h9m4 0h5 M8 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M12 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
   folder: "M3 19V5h7l2 3h9v11z M3 11h18",
   power: "M12 2v10 M6 5a9 9 0 1 0 12 0",
   keyboard:
@@ -228,13 +230,11 @@ function load(next, initial = false) {
   } else if (initial) persist();
 }
 
-async function openAlbum(op, replacing = false) {
+async function openAlbum(op, replacing = false, eventKey) {
   if (!(await flushed())) return;
-  wait(
-    op === "current" ? "正在连接本机…" : "请选择活动目录，等待图片清单载入…",
-  );
+  wait(op === "open" ? "请选择活动文件夹…" : "正在读取活动清单…");
   try {
-    const next = await api(op);
+    const next = await api(op, { Event: eventKey });
     busy.close();
     if (next || op === "current") load(next, op !== "current");
     else if (replacing) load(album);
@@ -512,9 +512,33 @@ function summary() {
 async function review() {
   if (!(await flushed())) return;
   const buttons = [["返回选片"]];
-  if (photos.some((p) => !p.Excluded))
+  const block = summary();
+  if (photos.some((p) => !p.Excluded)) {
+    if (preferences.Output) {
+      wait("正在检查默认交付位置…");
+      try {
+        const target = await api("default");
+        if (target) {
+          block.append(
+            el("small", "将新建交付文件夹"),
+            el("p", target, "outputPath"),
+          );
+          buttons.push(
+            ["仅本次改选", chooseDestination],
+            ["确认并导出", () => deliver(target), "primary"],
+          );
+          message("核对交付清单", block, buttons);
+          return;
+        }
+      } catch (err) {
+        block.append(el("p", err.message, "red"));
+      } finally {
+        busy.close();
+      }
+    }
     buttons.push(["选择保存位置", chooseDestination, "primary"]);
-  message("核对交付清单", summary(), buttons);
+  }
+  message("核对交付清单", block, buttons);
 }
 async function chooseDestination() {
   wait("请选择保存交付文件夹的位置…");
@@ -615,7 +639,7 @@ $("restore").onclick = () =>
   );
 $("undo").onclick = revert;
 $("review").onclick = review;
-$("open").onclick = $("switch").onclick = () => openAlbum("open");
+$("open").onclick = () => openAlbum("open");
 $("reload").onclick = () => openAlbum("reload");
 $("help").onclick = () =>
   message(
@@ -640,4 +664,3 @@ $("exit").onclick = async () => {
     ],
   ]);
 };
-openAlbum("current");

@@ -29,9 +29,14 @@ jobs:
           go test -c -o browser.test.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node checks/browser.cjs
-      - name: Build standalone executable
-        run: go build -trimpath -ldflags="-s -w" -o BoothSelect.exe .
-      - uses: actions/upload-artifact@v4
+      - name: Build Windows GUI executable with embedded icons
+        run: |
+          go generate .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go build -trimpath -ldflags="-s -w -H=windowsgui" -o BoothSelect.exe .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go run ./checks/pe BoothSelect.exe
+      - uses: actions/upload-artifact@v6
         with:
           name: BoothSelect-Windows-x64
           path: BoothSelect.exe

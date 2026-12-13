@@ -3,9 +3,14 @@
 package main
 
 import (
+	"fmt"
 	"golang.org/x/sys/unix"
 	"os"
+	"os/exec"
 )
+
+func hidePickerConsole(*exec.Cmd) {}
+func startupError(err error)      { fmt.Println("BoothSelect 启动失败：", err) }
 
 func lockFile(file *os.File) error {
 	return unix.Flock(int(file.Fd()), unix.LOCK_EX|unix.LOCK_NB)

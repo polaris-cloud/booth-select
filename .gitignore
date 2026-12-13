@@ -5,6 +5,8 @@ dist/
 *.jpg
 *.jpeg
 *.png
+!winres/mark.png
+rsrc_windows_*.syso
 .DS_Store
 
 node_modules/
