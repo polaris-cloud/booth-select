@@ -2,7 +2,7 @@
 
 工作室员工在现场 Windows 电脑上浏览 dslrBooth 照片，手动排除不交付的文件，将余下图片复制到新目录。所有页面与图片处理均在本机运行。默认保留全部图片，不做 AI 判断、不自动联动拼版与原片。
 
-[选片方案](PLAN.md) · [开发任务](https://github.com/polaris-cloud/booth-select/issues) · [Windows 构建](https://github.com/polaris-cloud/booth-select/actions)
+[选片方案](PLAN.md) · [开发入口](AGENTS.md) · [验证手册](docs/verification.md) · [开发任务](https://github.com/polaris-cloud/booth-select/issues) · [Windows 构建](https://github.com/polaris-cloud/booth-select/actions)
 
 ## 在现场使用
 
@@ -61,8 +61,9 @@ go run ./checks/pe BoothSelect.exe
 
 ```sh
 npm ci --prefix checks --ignore-scripts
-go test -c -o browser.test.exe
-node checks/browser.cjs
+node checks/verify.cjs
 ```
+
+默认在后台运行 Chrome。要看到操作，请运行 `node checks/verify.cjs --headed`。两种模式均生成带截图的本机报告，详情见 [验证手册](docs/verification.md)。
 
 在目标 Windows 设备上按 [现场验收任务](https://github.com/polaris-cloud/booth-select/issues/10) 断网验证原生启动、实际选择器、操作、关闭重开、中断恢复和交付目录。仅使用虚构测试素材，不向 Git 或 Issues 上传客户照片、路径清单、选片记录或凭据。
