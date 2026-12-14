@@ -38,7 +38,9 @@ node checks/verify.cjs --headed
 | thumbnail8 | 8 次解码 1600×1000 JPEG、缩放、旋转、编码，排除磁盘缓存和网络 |
 | export9 | 9 张虚构图片交付到新的目录，含来源复查、复制、核验和发布 |
 
-单跑可用 `go test -count=1 -run '^TestPerformanceRegression$' -v . -args -performance-report=checks/results/sample.json`，先创建 results 目录且文件须不存在。普通 `go test ./...` 只检查阈值算法，统一入口另行执行计时。macOS 初始基线取本机三次采样的中位数上界向上取整，Windows 以 Actions 校准，Linux 预算暂估。超限时先在同类空闲机器上复测，比较改动前后至少三轮，排查环境和真实退化。只有负载或运行环境有意变化时才调整基线，在 PR 附数据和理由。可在临时副本将当前平台 scan1000 改为 0.01，验证非零退出及 JSON 中的失败结果。
+单跑可用 `go test -count=1 -run '^TestPerformanceRegression$' -v . -args -performance-report=checks/results/sample.json`，先创建 results 目录且文件须不存在。普通 `go test ./...` 只检查阈值算法，统一入口另行执行计时。
+
+macOS 初始基线取本机三次完整运行的中位数上界向上取整。[首轮 Windows x64 CI](https://github.com/polaris-cloud/booth-select/actions/runs/49304474976) 使用 2 个逻辑 CPU，三项中位数分别为 97.666、398.658 和 162.213 毫秒，向上取整作为初始基线。Linux 预算暂估。超限时先在同类空闲机器上复测，比较改动前后至少三轮，排查环境和真实退化。只有负载或运行环境有意变化时才调整基线，在 PR 附数据和理由。可在临时副本将当前平台 scan1000 改为 0.01，验证非零退出及 JSON 中的失败结果。
 
 ### 视觉
 
