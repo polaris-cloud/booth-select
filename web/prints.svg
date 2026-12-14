@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 240">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#394d56"/><stop offset=".62" stop-color="#a7bab1"/><stop offset="1" stop-color="#f3dbaf"/></linearGradient>
+<linearGradient id="hill" x2=".2" y2="1"><stop stop-color="#b4c778"/><stop offset="1" stop-color="#4a6652"/></linearGradient>
+<linearGradient id="rose" x2="0" y2="1"><stop stop-color="#784d48"/><stop offset="1" stop-color="#ffc897"/></linearGradient>
+<filter id="shadow" x="-60%" y="-60%" width="220%" height="220%"><feDropShadow dx="0" dy="9" stdDeviation="8" flood-color="#080a09" flood-opacity=".66"/></filter>
+<filter id="noise"><feTurbulence type="fractalNoise" baseFrequency=".78" numOctaves="3" stitchTiles="stitch"/></filter>
+</defs>
+<g stroke="#a7b698" stroke-width="1" opacity=".35" fill="none"><circle stroke-dasharray="2 5" cx="190" cy="120" r="112"/><path d="M34 87h12m-6-6v12M314 32h10m-5-5v10M335 174h12m-6-6v12"/></g>
+<g transform="rotate(-16 140 122)" filter="url(#shadow)"><rect x="67" y="41" width="132" height="164" rx="5" fill="#b4ada2"/><path fill="url(#rose)" d="M75 49h116v132H75z"/><circle cx="106" cy="94" r="16" fill="#ffdeb0"/><path fill="#814c40" d="m75 139 22-16 32 10 62-19v67H75z"/><path fill="#462e30" d="m75 152 62-12 54 22v19H75z"/></g>
+<g transform="rotate(16 240 120)" filter="url(#shadow)"><rect x="180" y="40" width="132" height="164" rx="5" fill="#bebfb8"/><path fill="#91aeba" d="M188 48h116v132H188z"/><path fill="#cee0df" d="m188 120 83-39 33 16v83H188z"/><path fill="#486378" d="m188 144 116-35v71H188z"/><path fill="#243f4d" d="m188 162 67-16 49 5v29H188z"/></g>
+<g filter="url(#shadow)" transform="rotate(-3 190 120)"><rect x="113" y="22" width="154" height="188" rx="5" fill="#f4f3e9"/>
+<path fill="url(#sky)" d="M122 31h136v151H122z"/><circle fill="#ffe3a6" cx="212" cy="86" r="24"/>
+<path fill="#627e71" d="M122 124 149 92l15 9 10-7 35 22 27-16 22 9v73H122z"/>
+<path fill="url(#hill)" d="M122 144q70-11 136-31v69H122z"/>
+<path fill="#284840" d="M122 119q22 0 52 18t84 26v19H122z"/>
+<path fill="#142e2b" d="M122 165q58-10 78 0t58 5v12H122z"/>
+<rect filter="url(#noise)" x="136" y="46" width="108" height="120" opacity=".17"/>
+</g><circle cx="259" cy="185" r="26" fill="#d2fa73" stroke="#161a16" stroke-width="5"/><path d="m249 185 7 7 14-15" stroke="#172010" stroke-width="4.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

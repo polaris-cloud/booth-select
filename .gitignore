@@ -1,0 +1,16 @@
+.serena/
+dist/
+*.exe
+*.test
+*.jpg
+*.jpeg
+*.png
+!winres/mark.png
+rsrc_windows_*.syso
+.DS_Store
+
+node_modules/
+checks/results/
+!checks/baselines/*/welcome.png
+!checks/baselines/*/prints.png
+!checks/baselines/*/viewer.png

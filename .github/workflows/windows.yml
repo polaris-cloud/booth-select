@@ -1,0 +1,53 @@
+name: Windows
+on:
+  pull_request:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Verify guides, architecture, performance, browser and visual regressions
+        run: |
+          npm ci --prefix checks --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node checks/verify.cjs
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: BoothSelect-UI
+          path: |
+            checks/results/*/report.html
+            checks/results/*/*.png
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: BoothSelect-Performance
+          path: checks/results/*/performance.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Build Windows GUI executable with embedded icons
+        run: |
+          go generate .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go build -trimpath -ldflags="-s -w -H=windowsgui" -o BoothSelect.exe .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go run ./checks/pe BoothSelect.exe
+      - uses: actions/upload-artifact@v6
+        with:
+          name: BoothSelect-Windows-x64
+          path: BoothSelect.exe
+          if-no-files-found: error
+          retention-days: 14

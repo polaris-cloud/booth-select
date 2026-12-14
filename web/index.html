@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>BoothSelect · 现场选片</title>
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+    <script src="/settings.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <img width="32" height="32" src="/mark.svg" alt="" />Booth<span
+          >Select</span
+        >
+      </div>
+      <div class="grow"></div>
+      <span class="offline"><i></i> 本机选片</span>
+      <button
+        id="settings"
+        class="icon"
+        data-icon="settings"
+        title="本机设置"
+        aria-label="本机设置"
+      ></button>
+      <button
+        id="help"
+        class="icon"
+        title="快捷键"
+        aria-label="快捷键"
+        data-icon="keyboard"
+      ></button>
+      <button
+        id="exit"
+        class="icon"
+        title="退出程序"
+        aria-label="退出程序"
+        data-icon="power"
+      ></button>
+    </header>
+    <main id="welcome" hidden>
+      <div class="intro">
+        <img class="art" src="/prints.svg" alt="" />
+        <h1>开始选片</h1>
+        <p id="introText">选择 dslrBooth 活动文件夹，浏览拼版和原片。</p>
+        <button id="open" class="primary big" data-icon="folder">
+          选择活动文件夹
+        </button>
+        <div class="formats">
+          Prints &nbsp; / &nbsp; Originals <b>·</b> JPG &nbsp; JPEG &nbsp; PNG
+        </div>
+        <button id="quickSetup" class="link">设置自动查找当天活动</button>
+      </div>
+      <footer>
+        <span data-icon="shield">照片仅在本机处理，原文件保持不变</span>
+      </footer>
+    </main>
+    <main id="work" hidden>
+      <section class="head">
+        <div>
+          <button class="link" id="switch" data-icon="folder">切换活动</button>
+          <h1 id="name"></h1>
+        </div>
+        <div class="grow"></div>
+        <button id="saved" class="link" disabled>已保存</button>
+        <button
+          id="reload"
+          class="icon"
+          data-icon="reload"
+          title="重新扫描"
+          aria-label="重新扫描"
+        ></button>
+        <button id="review" class="primary" data-icon="export">
+          核对并导出
+        </button>
+      </section>
+      <div class="tabs">
+        <button id="prints">拼版 <small>Prints</small> <span></span></button>
+        <button id="originals">
+          原片 <small>Originals</small> <span></span>
+        </button>
+      </div>
+      <div class="tools">
+        <div id="filters">
+          <button data-filter="all">全部 <span></span></button
+          ><button data-filter="keep">保留 <span></span></button
+          ><button data-filter="out">排除 <span></span></button>
+        </div>
+        <span id="sort"></span>
+        <div class="grow"></div>
+        <label data-icon="grid" class="size"
+          ><input
+            id="size"
+            type="range"
+            min="130"
+            max="390"
+            value="220"
+            aria-label="缩略图大小"
+        /></label>
+        <button id="multi" data-icon="multi">多选</button>
+        <button id="undo" data-icon="undo" title="Ctrl + Z">撤销</button>
+      </div>
+      <div id="grid" aria-label="照片列表"></div>
+      <div id="blank" hidden></div>
+      <div id="batch" hidden>
+        <strong id="count"></strong
+        ><button id="exclude" data-icon="close">批量排除</button
+        ><button id="restore" data-icon="undo">批量恢复</button
+        ><button id="cancel">取消多选</button>
+      </div>
+    </main>
+    <dialog id="viewer">
+      <div class="vhead">
+        <strong id="filename"></strong><span id="position"></span
+        ><button
+          class="icon"
+          id="close"
+          aria-label="关闭大图"
+          data-icon="close"
+        ></button>
+      </div>
+      <div class="stage">
+        <button
+          class="icon"
+          id="prev"
+          aria-label="上一张"
+          data-icon="left"
+        ></button>
+        <div id="frame">
+          <img id="large" alt="图片预览" /><span hidden id="broken"
+            >图片无法显示，请重新扫描或手动排除</span
+          >
+        </div>
+        <button
+          class="icon"
+          id="next"
+          aria-label="下一张"
+          data-icon="right"
+        ></button>
+      </div>
+      <div class="vfoot">
+        <button id="toggle"></button><small>空格切换 · 方向键翻页</small>
+      </div>
+    </dialog>
+    <dialog id="panel" aria-labelledby="heading">
+      <h2 id="heading"></h2>
+      <div id="content"></div>
+      <div id="actions"></div>
+    </dialog>
+    <dialog id="busy">
+      <div class="spinner"></div>
+      <strong id="task"></strong> <progress id="progress" hidden></progress>
+      <div id="detail"></div>
+    </dialog>
+    <div role="status" id="toast" hidden></div>
+  </body>
+</html>
