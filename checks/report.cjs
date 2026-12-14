@@ -1,16 +1,30 @@
 const path = require("node:path");
 const { mkdirSync, mkdtempSync, writeFileSync } = require("node:fs");
 const { spawnSync } = require("node:child_process");
+const { scenes, checkScene } = require("./visual.cjs");
 const escape = (s) =>
   String(s)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
 
-function createReport(headed) {
+function runDirectory() {
   const base = path.join(__dirname, "results");
   mkdirSync(base, { recursive: true });
-  const file = path.join(mkdtempSync(path.join(base, "run-")), "report.html");
+  return mkdtempSync(path.join(base, "run-"));
+}
+
+function createReport(headed, dir = runDirectory()) {
+  if (
+    path.dirname(dir) !== path.join(__dirname, "results") ||
+    !/^run-[a-zA-Z0-9]+$/.test(path.basename(dir))
+  )
+    throw new Error("报告只能保存在本次检查目录");
+  const file = path.join(dir, "report.html");
+  const checked = new Set(),
+    failed = [];
+  const image = (caption, bytes) =>
+    `<img alt="${escape(caption)}" src="data:image/png;base64,${bytes.toString("base64")}">`;
   console.log("UI report:", file);
   const git = (...args) => spawnSync("git", args, { encoding: "utf8" });
   const sha = git("rev-parse", "--short", "HEAD").stdout?.trim() || "unknown";
@@ -45,23 +59,57 @@ function createReport(headed) {
     setBrowser(version) {
       info.push("Chrome " + version);
     },
-    async capture(page, title, failure = false) {
+    async capture(page, title, scene) {
+      const failure = scene === "failure";
+      if (scene && !failure)
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+        });
       const mask = failure
         ? ["#panel", "#busy", "#toast"]
         : [".savedPath", ".outputPath"];
       const shot = await page.screenshot({
+        animations: "disabled",
         mask: mask.map((sel) => page.locator(sel + ":visible")),
         maskColor: "#474c4d",
         timeout: 5000,
       });
+      let extra = "";
+      if (scene && !failure) {
+        checked.add(scene);
+        const result = checkScene(dir, scene, shot);
+        const status =
+          (result.passed ? "PASS " : "FAIL ") + scene + " · " + result.reason;
+        console.log(status);
+        extra = "<p>" + escape(status) + "</p>";
+        if (!result.passed) {
+          failed.push(scene);
+          if (result.reference)
+            extra +=
+              "参考图" +
+              image("参考图", result.reference) +
+              "差异图（红色标出变化）" +
+              image("差异图", result.diff);
+        }
+      }
       frames.push(
-        `<article><b>${frames.length + 1} · ${escape(title)}</b><img alt="${escape(title)}" src="data:image/png;base64,${shot.toString("base64")}"></article>`,
+        `<article><b>${frames.length + 1} · ${escape(title)}</b>${image(title, shot)}${extra}</article>`,
       );
       console.log("UI:", title);
+    },
+    assertVisuals() {
+      const missing = scenes.filter((s) => !checked.has(s));
+      if (failed.length || missing.length)
+        throw new Error(
+          "视觉对比失败或未执行：" +
+            failed.concat(missing).join(", ") +
+            "。请查看 " +
+            file,
+        );
     },
     finish(passed) {
       save(passed ? "浏览器流程通过" : "浏览器流程失败，请查看测试日志");
     },
   };
 }
-module.exports = { createReport };
+module.exports = { createReport, runDirectory };

@@ -5,7 +5,10 @@ const { createInterface } = require("node:readline");
 const { once } = require("node:events");
 const path = require("node:path");
 const headed = process.argv.includes("--headed");
-const report = require("./report.cjs").createReport(headed);
+const report = require("./report.cjs").createReport(
+  headed,
+  process.env.BOOTH_REPORT_DIR,
+);
 const { BOOTHSELECT_GITHUB_TOKEN: ignored, ...fixtureEnv } = process.env;
 const child = spawn(
   path.resolve(process.argv[2] || "./browser.test.exe"),
@@ -35,6 +38,8 @@ async function run() {
   try {
     page = await browser.newPage({
       viewport: { width: 1240, height: 800 },
+      deviceScaleFactor: 1,
+      serviceWorkers: "block",
     });
     page.setDefaultTimeout(15000);
     const errors = [];
@@ -46,9 +51,18 @@ async function run() {
 
     const text = async (str) =>
       page.getByText(str, { exact: true }).first().click();
-    await page.goto(await fixtureURL());
+    const url = await fixtureURL();
+    const origin = new URL(url).origin;
+    await page.context().route("**/*", (route) => {
+      if (new URL(route.request().url()).origin === origin)
+        return route.continue();
+      errors.push("网页尝试访问本机服务之外的资源");
+      return route.abort();
+    });
+    await page.goto(url);
     await page.locator("#welcome").waitFor();
-    await report.capture(page, "首页与手动入口");
+    await page.locator("#welcome img").evaluate((img) => img.decode());
+    await report.capture(page, "首页与手动入口", "welcome");
 
     await click("#quickSetup");
     await click(".preference:nth-child(1) .pick");
@@ -65,17 +79,19 @@ async function run() {
       ),
     );
     assert.equal(await page.locator(".card").count(), 3);
-    await report.capture(page, "自动打开当天唯一活动 · 3 张拼版");
+    await page.getByText("已保存", { exact: true }).waitFor();
+    await report.capture(page, "自动打开当天唯一活动 · 3 张拼版", "prints");
     await click("#p0 .photo");
     await page.waitForFunction(
       () => !document.querySelector("#toggle").disabled,
     );
-    await report.capture(page, "大图浏览");
+    await page.locator("#large").evaluate((img) => img.decode());
+    await report.capture(page, "大图浏览", "viewer");
     let allow;
     const delayed = new Promise((resolve) => (allow = resolve));
     await page.route("**/1?full", async (route) => {
       await delayed;
-      await route.continue();
+      await route.fallback();
     });
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Space");
@@ -166,6 +182,7 @@ async function run() {
     assert.equal((await Promise.race([exited, timeout]))[0], 0);
     await page.getByText("已退出，可以关闭此页面。", { exact: true }).waitFor();
     assert.deepEqual(errors, [], "浏览器发生脚本或控制台错误");
+    report.assertVisuals();
     console.log(
       "PASS saved folders, automatic entry, temporary destination, naming conflicts, multiple events and manual export",
     );
@@ -174,7 +191,7 @@ async function run() {
     );
   } catch (err) {
     if (page && !page.isClosed())
-      await report.capture(page, "失败现场", true).catch(() => {});
+      await report.capture(page, "失败现场", "failure").catch(() => {});
     throw err;
   } finally {
     await browser.close();

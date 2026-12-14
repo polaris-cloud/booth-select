@@ -1,0 +1,5 @@
+{
+  "darwin": {"scan1000": 41, "thumbnail8": 205, "export9": 43},
+  "windows": {"scan1000": 600, "thumbnail8": 350, "export9": 150},
+  "linux": {"scan1000": 100, "thumbnail8": 230, "export9": 50}
+}

@@ -11,3 +11,6 @@ rsrc_windows_*.syso
 
 node_modules/
 checks/results/
+!checks/baselines/*/welcome.png
+!checks/baselines/*/prints.png
+!checks/baselines/*/viewer.png

@@ -1,6 +1,6 @@
 // Run from a clean checkout or worktree. Only the compiled fixture can be launched.
 const { spawnSync } = require("node:child_process");
-const { mkdtempSync, rmSync } = require("node:fs");
+const { mkdtempSync, rmSync, statSync } = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 
@@ -24,9 +24,28 @@ function run(command, ...args) {
 }
 try {
   require.resolve("playwright-core");
+  const dir = require("./report.cjs").runDirectory();
+  const metrics = path.join(dir, "performance.json");
+  console.log("Performance report:", metrics);
+  run(process.execPath, "--test", "checks/visual.test.cjs");
   run("go", "vet", "./...");
   run("go", "test", "-v", "-count=1", "./...");
   run("go", "test", "-c", "-o", binary);
+  try {
+    run(
+      binary,
+      "-test.run=^TestPerformanceRegression$",
+      "-test.v",
+      "-performance-report=" + metrics,
+    );
+    if (!statSync(metrics).size)
+      throw new Error("Missing performance evidence");
+  } catch (error) {
+    // Still collect browser evidence for a slow run.
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+  process.env.BOOTH_REPORT_DIR = dir;
   run(process.execPath, "checks/browser.cjs", binary, ...args);
 } catch (error) {
   console.error(
