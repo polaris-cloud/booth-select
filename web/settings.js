@@ -3,6 +3,7 @@
 let preferences = {},
   appVersion = "",
   checkStatus = "",
+  updateInfo = null,
   checkID = 0,
   allEvents = [],
   eventSortKey = "created",
@@ -39,6 +40,66 @@ function settingRow(label, description, op, value) {
     el("p", value || "未设置", value ? "savedPath" : "emptyPath"),
   );
   return row;
+}
+
+function releaseLink(label = "查看发布页 ↗") {
+  const link = el("a", label);
+  link.href = "https://github.com/polaris-cloud/booth-select/releases";
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  return link;
+}
+
+async function installUpdate() {
+  if (!(await flushed())) return;
+  panel.close();
+  wait("正在下载并校验新版本…");
+  try {
+    const res = await api("update");
+    busy.close();
+    document.body.replaceChildren(
+      el("h2", "已更新至 " + res.Latest + "，正在重新打开 BoothSelect…"),
+    );
+  } catch (err) {
+    busy.close();
+    message("更新未完成", err.message + "\n\n现有版本未受影响，可继续使用。", [
+      ["暂不更新"],
+      ["重试", installUpdate, "primary"],
+    ]);
+  }
+}
+
+function promptUpdate(result) {
+  if (!result.Available || !result.Latest) return;
+  if (sessionStorage.getItem("skippedUpdate") === result.Latest) return;
+  if (panel.open || busy.open || viewer.open) {
+    toast(result.Message + " · 在本机设置中查看");
+    return;
+  }
+  const body = el("div", null, "updateNotice");
+  const links = el("div", null, "versionLine");
+  links.append(releaseLink("查看更新说明 ↗"));
+  body.append(
+    el("p", "当前版本 " + result.Current + "，已有正式版本 " + result.Latest + "。"),
+    el(
+      "small",
+      result.CanApply
+        ? "点击「立即更新并重启」将校验 SHA256 后自动替换并重启；不想现在更新可点「暂不更新」直接继续选片。"
+        : "可先点「暂不更新」继续选片，稍后前往发布页手动下载替换。",
+    ),
+    links,
+  );
+  const buttons = [
+    [
+      "暂不更新",
+      () => {
+        sessionStorage.setItem("skippedUpdate", result.Latest);
+      },
+    ],
+  ];
+  if (result.CanApply) buttons.push(["立即更新并重启", installUpdate, "primary"]);
+  else buttons.push(["本机设置", settingsPanel, "primary"]);
+  message("发现新版本", body, buttons);
 }
 
 function finishSettings() {
@@ -82,17 +143,16 @@ function settingsPanel() {
   status.id = "checkStatus";
   section.append(
     line,
-    el("small", "仅向 GitHub 查询正式版本，不会下载或安装。"),
+    el("small", "启动时查询 GitHub 正式版本，有新版时会提醒更新或跳过。"),
     status,
   );
   const links = el("div", null, "versionLine");
   links.append(el("small", "BoothSelect " + appVersion));
   if (preferences.AutoCheck) {
-    const link = el("a", "查看发布页 ↗");
-    link.href = "https://github.com/polaris-cloud/booth-select/releases";
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    links.append(link);
+    if (updateInfo?.CanApply) {
+      links.append(control("立即更新并重启", installUpdate, "primary"));
+    }
+    links.append(releaseLink("查看发布页 ↗"));
   }
   section.append(links);
   block.append(section);
@@ -122,6 +182,7 @@ async function changeSetting(op, body = {}) {
     busy.close();
     if (op === "toggle-updates") {
       checkStatus = "";
+      updateInfo = null;
       $("settings").classList.remove("update");
       checkID++;
       if (preferences.AutoCheck) checkUpdates();
@@ -141,11 +202,13 @@ async function checkUpdates() {
   try {
     const result = await api("updates");
     if (id !== checkID) return;
+    updateInfo = result;
     checkStatus = result.Message;
     $("settings").classList.toggle("update", result.Available);
-    if (result.Available) toast(result.Message + " · 在本机设置中查看");
+    if (result.Available) promptUpdate(result);
   } catch {
     if (id !== checkID) return;
+    updateInfo = null;
     checkStatus = "暂时无法检查版本";
   }
   if ($("checkStatus")) $("checkStatus").textContent = checkStatus;

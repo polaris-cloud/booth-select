@@ -70,6 +70,7 @@ test("web/app.js provides every shared symbol used by web/settings.js", () => {
   const appSrc = read("web/app.js");
   const required = [
     ["const $", /\bconst\s+\$\s*=/],
+    ["const viewer", /\bconst\s+viewer\s*=\s*\$\("viewer"\)/],
     ["const panel", /\bpanel\s*=\s*\$\("panel"\)/],
     ["const busy", /\bbusy\s*=\s*\$\("busy"\)/],
     ["let album", /\blet\s+album\b/],
@@ -164,19 +165,32 @@ function loadSettingsSandbox() {
 
   let currentView = "";
   const apiCalls = [];
+  const dialogs = [];
+  const toasts = [];
+  const storage = new Map();
   const sandbox = {
     $: (id) => {
       if (!byId.has(id)) make(id);
       return byId.get(id);
     },
     el: createNode,
-    panel: { close() {} },
-    busy: { close() {} },
+    viewer: { open: false },
+    panel: { open: false, close() { this.open = false; } },
+    busy: { open: false, close() { this.open = false; } },
+    document: { body: createNode("body") },
+    sessionStorage: {
+      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+      setItem: (k, v) => storage.set(k, String(v)),
+    },
     album: null,
     scrollTo() {},
     wait() {},
-    toast() {},
-    message() {},
+    toast(text) {
+      toasts.push(text);
+    },
+    message(title, content, buttons) {
+      dialogs.push({ title, content, buttons });
+    },
     load() {},
     openAlbum() {},
     showView(view) {
@@ -196,7 +210,7 @@ function loadSettingsSandbox() {
   };
   const src = read("web/settings.js");
   vm.runInNewContext(src, sandbox, { filename: "web/settings.js" });
-  return { sandbox, byId, getView: () => currentView, apiCalls };
+  return { sandbox, byId, getView: () => currentView, apiCalls, dialogs, toasts, storage };
 }
 
 test("event list sorting, filtering, and empty-state rendering", async () => {
@@ -304,4 +318,56 @@ test("event list sorting, filtering, and empty-state rendering", async () => {
   assert.deepEqual(renderedNames(), []);
   assert.equal(byId.get("eventsBlank").hidden, false);
   assert.equal(byId.get("eventsBlank").textContent, "没有匹配的活动名称。");
+});
+
+test("update prompt allows skipping a version, installing in-app, and avoids interrupting open modals", async () => {
+  const { sandbox, dialogs, toasts, storage } = loadSettingsSandbox();
+  await new Promise((r) => setImmediate(r));
+
+  const newer = {
+    Current: "v0.2.0",
+    Latest: "v0.3.0",
+    Available: true,
+    CanApply: true,
+    Message: "发现新版本 v0.3.0",
+  };
+  let updateTriggered = 0;
+  sandbox.api = async (op) => {
+    if (op === "updates") return newer;
+    if (op === "update") {
+      updateTriggered++;
+      return { Latest: "v0.3.0" };
+    }
+    return null;
+  };
+
+  // If a modal is already open, fall back to a non-blocking toast.
+  sandbox.panel.open = true;
+  await sandbox.checkUpdates();
+  assert.equal(dialogs.length, 0);
+  assert.equal(toasts.length, 1);
+
+  // When idle on Windows (CanApply=true), offer both "暂不更新" and "立即更新并重启".
+  sandbox.panel.open = false;
+  await sandbox.checkUpdates();
+  assert.equal(dialogs.length, 1);
+  assert.equal(dialogs[0].title, "发现新版本");
+  const skipBtn = dialogs[0].buttons.find(([label]) => label === "暂不更新");
+  const applyBtn = dialogs[0].buttons.find(([label]) => label === "立即更新并重启");
+  assert.ok(skipBtn, "更新提醒弹窗缺少「暂不更新」按钮");
+  assert.ok(applyBtn, "Windows 更新提醒弹窗缺少「立即更新并重启」按钮");
+  skipBtn[1]();
+  assert.equal(storage.get("skippedUpdate"), "v0.3.0");
+
+  // Once skipped in this session, checking again does not re-open the modal.
+  await sandbox.checkUpdates();
+  assert.equal(dialogs.length, 1);
+
+  // Clicking "立即更新并重启" invokes /api/update and displays restart notice.
+  await applyBtn[1]();
+  assert.equal(updateTriggered, 1);
+  assert.match(
+    sandbox.document.body.children[0].textContent,
+    /已更新至 v0\.3\.0/,
+  );
 });

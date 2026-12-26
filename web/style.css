@@ -639,7 +639,8 @@ progress {
   color: var(--accent);
   font-size: 14px;
 }
-.preferences {
+.preferences,
+.updateNotice {
   white-space: normal;
 }
 .preference {

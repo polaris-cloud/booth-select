@@ -36,19 +36,23 @@ var mutations = map[string][]string{
 	"export.go:fill":        {`out.Remove(p.Path)`},
 	"main.go:proof":         {`h.Write([]byte(challenge))`},
 	"main.go:handler":       {`io.WriteString(w, proof(s.secret, r.PathValue("challenge")))`},
-	"catalog.go:save":       {`writeJSON(a.record, next)`},
-	"settings.go:configure": {`writeJSON(filepath.Join(s.store, "settings.json"), cfg)`},
+	"catalog.go:save":              {`writeJSON(a.record, next)`},
+	"settings.go:configure":        {`writeJSON(filepath.Join(s.store, "settings.json"), cfg)`},
+	"updates.go:stageUpdate":       {`os.CreateTemp(filepath.Dir(exePath), ".boothselect-update-*")`, `os.Remove(tmpPath)`},
+	"updates.go:replaceExecutable": {`os.Remove(oldPath)`, `os.Remove(tmpPath)`, `os.Rename(exePath, oldPath)`, `os.Rename(tmpPath, exePath)`, `os.Rename(oldPath, exePath)`},
+	"updates.go:cleanupBackup":     {`os.Remove(exePath + ".old")`},
 }
 
 // Match direct calls on server and client instances as well as package functions.
 // Get is also used for request headers and EXIF metadata.
 var allowedCalls = map[string][]string{
-	"main.go:run":             {`srv.Serve(listener)`},
-	"main.go:resume":          {`client.Get(url + "/instance/" + challenge)`},
-	"updates.go:checkRelease": {`client.Do(req)`},
-	"main.go:api":             {`r.Header.Get("Origin")`, `r.Header.Get("X-Booth")`},
-	"main.go:handler":         {`r.Header.Get("Sec-Fetch-Site")`},
-	"catalog.go:metadata":     {`x.Get(exif.Orientation)`},
+	"main.go:run":              {`srv.Serve(listener)`},
+	"main.go:resume":           {`client.Get(url + "/instance/" + challenge)`},
+	"updates.go:fetchRelease":  {`client.Do(req)`},
+	"updates.go:downloadAsset": {`client.Do(req)`, `client.Do(req2)`, `res.Header.Get("Location")`},
+	"main.go:api":              {`r.Header.Get("Origin")`, `r.Header.Get("X-Booth")`},
+	"main.go:handler":          {`r.Header.Get("Sec-Fetch-Site")`},
+	"catalog.go:metadata":      {`x.Get(exif.Orientation)`},
 }
 
 func rendered(n ast.Node) string {
@@ -82,6 +86,7 @@ func goBoundaries(name string, src []byte) []string {
 		}
 		switch {
 		case path == "net/http" && (name == "main.go" || name == "images.go" || name == "updates.go"):
+		case path == "net/url" && name == "updates.go":
 		case path == "net" && name == "main.go":
 		case path == "net" || strings.HasPrefix(path, "net/"):
 			report(imp, "新增网络依赖，请复用 main.go 的回环服务或 updates.go 的版本检查")
@@ -101,13 +106,16 @@ func goBoundaries(name string, src []byte) []string {
 				}
 				literal, _ := strconv.Unquote(x.Value)
 				if strings.Contains(literal, "://") && !(name == "main.go" && literal == "http://") &&
-					!(name == "updates.go" && literal == "https://api.github.com/repos/polaris-cloud/booth-select/releases/latest") {
+					!(name == "updates.go" && (literal == "https://api.github.com/repos/polaris-cloud/booth-select/releases/latest" || literal == "https://api.github.com/repos/polaris-cloud/booth-select/releases/assets/")) {
 					report(x, "外部地址只允许 updates.go 中的固定 GitHub 正式发布接口")
 				}
 			case *ast.ValueSpec:
 				for _, id := range x.Names {
 					if id.Name == "releaseAPI" && rendered(x) != `releaseAPI = "https://api.github.com/repos/polaris-cloud/booth-select/releases/latest"` {
 						report(x, "请保留固定发布接口")
+					}
+					if id.Name == "releaseAssetPrefix" && rendered(x) != `releaseAssetPrefix = "https://api.github.com/repos/polaris-cloud/booth-select/releases/assets/"` {
+						report(x, "请保留固定发布资产前缀")
 					}
 					if name == "main.go" && id.Name == "host" {
 						report(x, "请在 run 内从回环地址构造 host")
@@ -158,16 +166,18 @@ func goBoundaries(name string, src []byte) []string {
 				case "net/http":
 					switch method {
 					case "NewRequestWithContext":
-						if scope != "updates.go:checkRelease" || call == nil || rendered(call) != `http.NewRequestWithContext(ctx, http.MethodGet, releaseAPI, nil)` {
-							report(x, "请仅以 GET 查询固定 releaseAPI，不发送本机数据")
+						okFetch := scope == "updates.go:fetchRelease" && call != nil && rendered(call) == `http.NewRequestWithContext(ctx, http.MethodGet, releaseAPI, nil)`
+						okAsset := scope == "updates.go:downloadAsset" && call != nil && (rendered(call) == `http.NewRequestWithContext(ctx, http.MethodGet, assetURL, nil)` || rendered(call) == `http.NewRequestWithContext(ctx, http.MethodGet, loc, nil)`)
+						if !okFetch && !okAsset {
+							report(x, "请仅以 GET 查询固定 releaseAPI 或已核验的发布资产地址，不发送本机数据")
 						}
 					case "Client":
-						if scope != "main.go:resume" && scope != "updates.go:checkRelease" {
+						if scope != "main.go:resume" && scope != "updates.go:fetchRelease" && scope != "updates.go:downloadAsset" {
 							report(x, "HTTP 客户端仅限本机恢复和可选更新")
 						}
 					case "DefaultTransport":
-						if scope != "updates.go:updateStatus" {
-							report(x, "仅在更新检查中使用传输层")
+						if scope != "updates.go:updateStatus" && scope != "updates.go:installUpdate" {
+							report(x, "仅在更新检查和安装中使用传输层")
 						}
 					case "NewRequest", "DefaultClient", "Transport":
 						report(x, "请复用回环监听或可选更新，禁止额外请求和监听")

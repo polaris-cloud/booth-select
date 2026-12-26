@@ -34,6 +34,7 @@ try {
   console.log("Performance report:", metrics);
   run(process.execPath, "--test", "checks/visual.test.cjs");
   run(process.execPath, "--test", "checks/frontend.test.cjs");
+  run(process.execPath, "--test", "checks/release.test.cjs");
   run("go", "vet", "./...");
   runWithEnv({ GOOS: "windows", GOARCH: "amd64" }, "go", "vet", "./...");
   runWithEnv(

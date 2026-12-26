@@ -228,3 +228,90 @@ func TestVersionCheck(t *testing.T) {
 		t.Fatal("not opt in")
 	}
 }
+
+func TestApplyUpdate(t *testing.T) {
+	const dummy = "test-only"
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "BoothSelect.exe")
+	must(t, os.WriteFile(exe, []byte("old-binary"), 0700))
+
+	newPayload := []byte("new-verified-binary-payload")
+	sumHex, err := digest(strings.NewReader(string(newPayload)))
+	must(t, err)
+	releaseJSON := `{"tag_name":"v0.10.0","assets":[` +
+		`{"name":"BoothSelect.exe","url":"` + releaseAssetPrefix + `101"},` +
+		`{"name":"SHA256SUMS.txt","url":"` + releaseAssetPrefix + `102"}]}`
+
+	makeTransport := func(sumBody, exeRedirect string) http.RoundTripper {
+		return fakeTransport(func(req *http.Request) (*http.Response, error) {
+			switch req.URL.String() {
+			case releaseAPI:
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(releaseJSON))}, nil
+			case releaseAssetPrefix + "102":
+				if req.Header.Get("Authorization") != "Bearer "+dummy || req.Header.Get("Accept") != "application/octet-stream" {
+					t.Fatalf("unexpected checksum request headers: %v", req.Header)
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(sumBody))}, nil
+			case releaseAssetPrefix + "101":
+				if req.Header.Get("Authorization") != "Bearer "+dummy {
+					t.Fatalf("missing auth header on asset API")
+				}
+				return &http.Response{
+					StatusCode: 302,
+					Header:     http.Header{"Location": []string{exeRedirect}},
+					Body:       io.NopCloser(strings.NewReader("")),
+				}, nil
+			case "https://objects.githubusercontent.com/signed/BoothSelect.exe":
+				if req.Header.Get("Authorization") != "" {
+					t.Fatal("leaked GitHub token to object storage redirect")
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(string(newPayload)))}, nil
+			default:
+				t.Fatalf("unexpected url %s", req.URL.String())
+				return nil, nil
+			}
+		})
+	}
+
+	// 1. Reject untrusted redirect host without touching current executable.
+	if _, err := applyUpdate(context.Background(), makeTransport(sumHex+"  BoothSelect.exe\n", "https://evil.example/BoothSelect.exe"), dummy, exe); err == nil {
+		t.Fatal("accepted untrusted redirect host")
+	}
+	got, err := os.ReadFile(exe)
+	must(t, err)
+	if string(got) != "old-binary" {
+		t.Fatalf("exe modified after redirect failure: %q", got)
+	}
+
+	// 2. Reject SHA256 mismatch and clean up temp file without touching current executable.
+	badSum := strings.Repeat("0", 64) + "  BoothSelect.exe\n"
+	if _, err := applyUpdate(context.Background(), makeTransport(badSum, "https://objects.githubusercontent.com/signed/BoothSelect.exe"), dummy, exe); err == nil {
+		t.Fatal("accepted bad sha256")
+	}
+	entries, err := os.ReadDir(dir)
+	must(t, err)
+	if len(entries) != 1 || entries[0].Name() != "BoothSelect.exe" {
+		t.Fatalf("leftover temp files after bad checksum: %v", entries)
+	}
+
+	// 3. Valid update replaces exe, keeps .old backup, and cleanupBackup removes .old.
+	latest, err := applyUpdate(context.Background(), makeTransport(sumHex+"  BoothSelect.exe\n", "https://objects.githubusercontent.com/signed/BoothSelect.exe"), dummy, exe)
+	must(t, err)
+	if latest != "v0.10.0" {
+		t.Fatalf("latest=%q", latest)
+	}
+	got, err = os.ReadFile(exe)
+	must(t, err)
+	if string(got) != string(newPayload) {
+		t.Fatalf("exe content=%q, want %q", got, newPayload)
+	}
+	oldData, err := os.ReadFile(exe + ".old")
+	must(t, err)
+	if string(oldData) != "old-binary" {
+		t.Fatalf("backup content=%q", oldData)
+	}
+	cleanupBackup(exe)
+	if _, err := os.Stat(exe + ".old"); !os.IsNotExist(err) {
+		t.Fatalf("backup not cleaned up: %v", err)
+	}
+}
