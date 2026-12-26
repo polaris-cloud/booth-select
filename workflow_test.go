@@ -280,6 +280,16 @@ func TestBrowserFixture(t *testing.T) {
 	s := &server{store: store, secret: nonce(), stop: cancel}
 	root := filepath.Join(filepath.Dir(event), "Events")
 	must(t, os.Mkdir(root, 0700))
+	// Include a previous-day event and an empty valid event folder to verify all-date listing.
+	yesterday := filepath.Join(root, "昨日活动")
+	must(t, os.MkdirAll(filepath.Join(yesterday, "Prints"), 0700))
+	sample, err := os.ReadFile(filepath.Join(event, "Prints", "001.jpg"))
+	must(t, err)
+	oldPhoto := filepath.Join(yesterday, "Prints", "old.jpg")
+	must(t, os.WriteFile(oldPhoto, sample, 0600))
+	prev := time.Now().Add(-36 * time.Hour)
+	must(t, os.Chtimes(oldPhoto, prev, prev))
+	must(t, os.MkdirAll(filepath.Join(root, "待拍活动", "Prints"), 0700))
 	must(t, os.Rename(event, filepath.Join(root, filepath.Base(event))))
 	temp := t.TempDir()
 	second, _, _ := fixture(t)

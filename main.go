@@ -34,6 +34,7 @@ type server struct {
 	settings            Settings
 	events              []Event
 	target              string
+	relaunch            string
 	picker              func() (string, error)
 	stop                context.CancelFunc
 	progressMu          sync.Mutex
@@ -74,7 +75,7 @@ func (s *server) action(op string, req request) (any, error) {
 		}{s.settings, version}, nil
 	case "root", "output", "toggle-updates":
 		return s.configure(op, req)
-	case "today":
+	case "events":
 		return s.discover(time.Now())
 	case "current":
 		return a, nil
@@ -162,6 +163,17 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(s.updateStatus(r.Context()))
 		return
 	}
+	if op == "update" {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		latest, err := s.installUpdate(r.Context())
+		if err != nil {
+			http.Error(w, err.Error(), 409)
+			return
+		}
+		json.NewEncoder(w).Encode(struct{ Latest string }{latest})
+		return
+	}
 	if op == "progress" {
 		s.progressMu.Lock()
 		defer s.progressMu.Unlock()
@@ -236,63 +248,77 @@ func run() error {
 	port := flag.Int("port", 42761, "本机端口")
 	off := flag.Bool("no-browser", false, "仅在本机终端显示访问地址")
 	flag.Parse()
-	base, err := os.UserConfigDir()
-	if err != nil {
-		return err
-	}
-	store := filepath.Join(base, "BoothSelect")
-	if err = os.MkdirAll(store, 0700); err != nil {
-		return err
-	}
-	store, err = canonical(store)
-	if err != nil {
-		return err
-	}
-	host := fmt.Sprintf("127.0.0.1:%d", *port)
-	record := filepath.Join(store, fmt.Sprintf("session-%d", *port))
-	lock, err := os.OpenFile(filepath.Join(store, "instance.lock"), os.O_CREATE|os.O_RDWR, 0600)
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
-	if err = lockFile(lock); err != nil {
-		if !*off && resume(host, record) {
-			return nil
+	if exe, err := os.Executable(); err == nil {
+		if real, err := canonical(exe); err == nil {
+			cleanupBackup(real)
 		}
-		return fmt.Errorf("无法独占本机进度目录，请检查是否已在其他端口启动：%w", err)
 	}
-	listener, err := net.Listen("tcp4", host)
-	if err != nil {
-		return fmt.Errorf("端口 %d 不可用。请关闭冲突程序，或以 -port 42762 启动", *port)
+	var relaunch string
+	err := func() error {
+		base, err := os.UserConfigDir()
+		if err != nil {
+			return err
+		}
+		store := filepath.Join(base, "BoothSelect")
+		if err = os.MkdirAll(store, 0700); err != nil {
+			return err
+		}
+		store, err = canonical(store)
+		if err != nil {
+			return err
+		}
+		host := fmt.Sprintf("127.0.0.1:%d", *port)
+		record := filepath.Join(store, fmt.Sprintf("session-%d", *port))
+		lock, err := os.OpenFile(filepath.Join(store, "instance.lock"), os.O_CREATE|os.O_RDWR, 0600)
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+		if err = lockFile(lock); err != nil {
+			if !*off && resume(host, record) {
+				return nil
+			}
+			return fmt.Errorf("无法独占本机进度目录，请检查是否已在其他端口启动：%w", err)
+		}
+		listener, err := net.Listen("tcp4", host)
+		if err != nil {
+			return fmt.Errorf("端口 %d 不可用。请关闭冲突程序，或以 -port 42762 启动", *port)
+		}
+		defer listener.Close()
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		settings, err := readSettings(store)
+		if err != nil {
+			return err
+		}
+		s := &server{store: store, host: listener.Addr().String(), secret: nonce(), picker: chooseDir, stop: stop, settings: settings}
+		if err = os.WriteFile(record, []byte(s.secret), 0600); err != nil {
+			return err
+		}
+		defer os.Remove(record)
+		srv := http.Server{Handler: s.handler(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
+		done := make(chan error, 1)
+		go func() { done <- srv.Serve(listener) }()
+		url := "http://" + s.host + "/#" + s.secret
+		fmt.Println("BoothSelect 已启动。请保留本窗口，退出请按 Ctrl+C 或点击网页中的退出。")
+		if *off {
+			fmt.Println(url)
+		} else if err = browser(url); err != nil {
+			return fmt.Errorf("无法打开默认浏览器，请检查系统浏览器设置：%w", err)
+		}
+		select {
+		case <-ctx.Done():
+			err = srv.Shutdown(context.Background())
+			relaunch = s.relaunch
+			return err
+		case err := <-done:
+			return err
+		}
+	}()
+	if err == nil && relaunch != "" {
+		return exec.Command(relaunch, os.Args[1:]...).Start()
 	}
-	defer listener.Close()
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	settings, err := readSettings(store)
-	if err != nil {
-		return err
-	}
-	s := &server{store: store, host: listener.Addr().String(), secret: nonce(), picker: chooseDir, stop: stop, settings: settings}
-	if err = os.WriteFile(record, []byte(s.secret), 0600); err != nil {
-		return err
-	}
-	defer os.Remove(record)
-	srv := http.Server{Handler: s.handler(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
-	done := make(chan error, 1)
-	go func() { done <- srv.Serve(listener) }()
-	url := "http://" + s.host + "/#" + s.secret
-	fmt.Println("BoothSelect 已启动。请保留本窗口，退出请按 Ctrl+C 或点击网页中的退出。")
-	if *off {
-		fmt.Println(url)
-	} else if err = browser(url); err != nil {
-		return fmt.Errorf("无法打开默认浏览器，请检查系统浏览器设置：%w", err)
-	}
-	select {
-	case <-ctx.Done():
-		return srv.Shutdown(context.Background())
-	case err := <-done:
-		return err
-	}
+	return err
 }
 
 func main() {

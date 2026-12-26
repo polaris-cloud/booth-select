@@ -161,6 +161,12 @@ window.onbeforeunload = (e) => {
   }
 };
 
+function showView(view) {
+  $("welcome").hidden = view !== "welcome";
+  $("events").hidden = view !== "events";
+  $("work").hidden = view !== "work";
+}
+
 function resetSelection() {
   selected.clear();
   anchor = null;
@@ -171,9 +177,11 @@ function load(next, initial = false) {
   undo = [];
   filter = "all";
   resetSelection();
-  $("welcome").hidden = !!album;
-  $("work").hidden = !album;
-  if (!album) return;
+  if (!album) {
+    showView(preferences.Root ? "events" : "welcome");
+    return;
+  }
+  showView("work");
   photos = album.Photos.map((p, id) => ({
     ...p,
     id,
@@ -245,7 +253,7 @@ async function openAlbum(op, replacing = false, eventKey) {
         "返回",
         () => {
           if (replacing) load(album);
-          else if (!album) $("welcome").hidden = false;
+          else if (!album) showView(preferences.Root ? "events" : "welcome");
         },
       ],
     ]);

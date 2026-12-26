@@ -28,8 +28,9 @@ async function fixtureURL() {
   throw new Error("示例活动服务未启动");
 }
 async function run() {
+  const executablePath = process.env.BOOTH_CHROME || undefined;
   const browser = await chromium.launch({
-    channel: "chrome",
+    ...(executablePath ? { executablePath } : { channel: "chrome" }),
     headless: !headed,
     slowMo: headed ? 350 : 0,
   });
@@ -71,7 +72,17 @@ async function run() {
     await page.locator(".savedPath").nth(1).waitFor();
     await report.capture(page, "保存活动根目录和默认交付位置");
     await text("完成");
+    await page.locator(".eventChoice").nth(2).waitFor();
+    await report.capture(page, "主页面列出全部日期活动与空活动目录");
     await page.reload();
+    await page.locator(".eventChoice").nth(2).waitFor();
+    await click('#eventSort button[data-sort="latest"]');
+    await click('#eventSort button[data-sort="name"]');
+    await page.locator("#eventSearch").fill("示例");
+    assert.equal(await page.locator(".eventChoice").count(), 1);
+    await page.locator("#eventSearch").fill("");
+    assert.equal(await page.locator(".eventChoice").count(), 3);
+    await text("示例 活动");
     await page.locator("#p0 img").waitFor();
     await page.waitForFunction(() =>
       [...document.querySelectorAll(".photo img")].every(
@@ -80,7 +91,7 @@ async function run() {
     );
     assert.equal(await page.locator(".card").count(), 3);
     await page.getByText("已保存", { exact: true }).waitFor();
-    await report.capture(page, "自动打开当天唯一活动 · 3 张拼版", "prints");
+    await report.capture(page, "从活动列表打开示例活动 · 3 张拼版", "prints");
     await click("#p0 .photo");
     await page.waitForFunction(
       () => !document.querySelector("#toggle").disabled,
@@ -160,8 +171,8 @@ async function run() {
     );
     await text("返回选片");
     await click("#switch");
-    await page.locator(".eventChoice").nth(1).waitFor();
-    await report.capture(page, "同日两场活动 · 人工切换");
+    await page.locator(".eventChoice").nth(3).waitFor();
+    await report.capture(page, "切换活动 · 全部活动列表");
     await text("第二场");
     await page.locator("#name").getByText("第二场").waitFor();
     assert.equal(await page.locator(".out").count(), 0);
