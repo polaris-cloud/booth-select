@@ -192,11 +192,15 @@ func (f fakeTransport) RoundTrip(r *http.Request) (*http.Response, error) { retu
 
 func TestVersionCheck(t *testing.T) {
 	const dummy = "test-only"
-	if u := checkRelease(context.Background(), fakeTransport(func(*http.Request) (*http.Response, error) {
-		t.Fatal("no credential must not call network")
-		return nil, nil
-	}), ""); u.Available {
-		t.Fatal(u)
+	// Public releases work without a token and omit the Authorization header.
+	u := checkRelease(context.Background(), fakeTransport(func(req *http.Request) (*http.Response, error) {
+		if req.Header.Get("Authorization") != "" || req.Header.Get("User-Agent") == "" {
+			t.Fatalf("unexpected headers without token: %v", req.Header)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"tag_name":"v0.10.0"}`))}, nil
+	}), "")
+	if !u.Available || u.Latest != "v0.10.0" {
+		t.Fatalf("tokenless public release check failed: %+v", u)
 	}
 	for _, c := range []struct {
 		status    int
@@ -294,8 +298,30 @@ func TestApplyUpdate(t *testing.T) {
 		t.Fatalf("leftover temp files after bad checksum: %v", entries)
 	}
 
-	// 3. Valid update replaces exe, keeps .old backup, and cleanupBackup removes .old.
-	latest, err := applyUpdate(context.Background(), makeTransport(sumHex+"  BoothSelect.exe\n", "https://objects.githubusercontent.com/signed/BoothSelect.exe"), dummy, exe)
+	// 3. Valid tokenless public update replaces exe, keeps .old backup, and cleanupBackup removes .old.
+	noAuthTransport := fakeTransport(func(req *http.Request) (*http.Response, error) {
+		if req.Header.Get("Authorization") != "" {
+			t.Fatalf("unexpected Authorization header on tokenless request: %s", req.URL)
+		}
+		switch req.URL.String() {
+		case releaseAPI:
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(releaseJSON))}, nil
+		case releaseAssetPrefix + "102":
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(sumHex + "  BoothSelect.exe\n"))}, nil
+		case releaseAssetPrefix + "101":
+			return &http.Response{
+				StatusCode: 302,
+				Header:     http.Header{"Location": []string{"https://objects.githubusercontent.com/signed/BoothSelect.exe"}},
+				Body:       io.NopCloser(strings.NewReader("")),
+			}, nil
+		case "https://objects.githubusercontent.com/signed/BoothSelect.exe":
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(string(newPayload)))}, nil
+		default:
+			t.Fatalf("unexpected url %s", req.URL.String())
+			return nil, nil
+		}
+	})
+	latest, err := applyUpdate(context.Background(), noAuthTransport, "", exe)
 	must(t, err)
 	if latest != "v0.10.0" {
 		t.Fatalf("latest=%q", latest)
@@ -314,4 +340,13 @@ func TestApplyUpdate(t *testing.T) {
 	if _, err := os.Stat(exe + ".old"); !os.IsNotExist(err) {
 		t.Fatalf("backup not cleaned up: %v", err)
 	}
+
+	// 4. Optional token is sent to GitHub API and stripped on redirect.
+	must(t, os.WriteFile(exe, []byte("old-binary"), 0700))
+	latest, err = applyUpdate(context.Background(), makeTransport(sumHex+"  BoothSelect.exe\n", "https://objects.githubusercontent.com/signed/BoothSelect.exe"), dummy, exe)
+	must(t, err)
+	if latest != "v0.10.0" {
+		t.Fatalf("latest=%q", latest)
+	}
+	cleanupBackup(exe)
 }

@@ -49,16 +49,16 @@ func selfUpdateSupported() bool { return runtime.GOOS == "windows" }
 
 func fetchRelease(ctx context.Context, transport http.RoundTripper, token string) (releaseInfo, string) {
 	var release releaseInfo
-	if token == "" {
-		return release, "私有仓库需要配置只读访问凭据"
-	}
 	client := http.Client{Timeout: 5 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, releaseAPI, nil)
 	if err != nil {
 		return release, "无法创建更新请求"
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "BoothSelect/"+version)
 	res, err := client.Do(req)
 	if err != nil {
 		return release, "无法连接 GitHub，请稍后重试"
@@ -66,9 +66,9 @@ func fetchRelease(ctx context.Context, transport http.RoundTripper, token string
 	defer res.Body.Close()
 	switch res.StatusCode {
 	case http.StatusNotFound:
-		return release, "暂无正式版本或没有仓库读取权限"
+		return release, "暂无正式版本"
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return release, "无法访问发布页，请检查只读权限或稍后重试"
+		return release, "暂时无法访问发布页（可能受限于接口配额），请稍后重试"
 	case http.StatusOK:
 	default:
 		return release, "暂时无法检查版本"
@@ -120,8 +120,11 @@ func downloadAsset(ctx context.Context, transport http.RoundTripper, token, asse
 	if err != nil {
 		return errors.New("无法创建下载请求")
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	req.Header.Set("Accept", "application/octet-stream")
+	req.Header.Set("User-Agent", "BoothSelect/"+version)
 	res, err := client.Do(req)
 	if err != nil {
 		return errors.New("下载更新失败，请检查网络连接")
@@ -137,6 +140,7 @@ func downloadAsset(ctx context.Context, transport http.RoundTripper, token, asse
 		if err != nil {
 			return errors.New("无法创建下载请求")
 		}
+		req2.Header.Set("User-Agent", "BoothSelect/"+version)
 		res, err = client.Do(req2)
 		if err != nil {
 			return errors.New("下载更新失败，请检查网络连接")
