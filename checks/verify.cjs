@@ -12,9 +12,13 @@ if (args.some((arg) => arg !== "--headed")) {
 const root = path.join(__dirname, "..");
 const temp = mkdtempSync(path.join(os.tmpdir(), "booth-verify-"));
 const binary = path.join(temp, "browser.test.exe");
-function run(command, ...args) {
-  console.log("\n>", command, ...args);
-  const env = { ...process.env };
+const winBinary = path.join(temp, "BoothSelect-win.exe");
+function runWithEnv(extraEnv, command, ...args) {
+  const prefix = Object.entries(extraEnv)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(" ");
+  console.log("\n>", prefix ? `${prefix} ${command}` : command, ...args);
+  const env = { ...process.env, ...extraEnv };
   delete env.BOOTHSELECT_GITHUB_TOKEN;
   delete env.BOOTH_PREVIEW;
   const result = spawnSync(command, args, { cwd: root, stdio: "inherit", env });
@@ -22,13 +26,26 @@ function run(command, ...args) {
   if (result.status !== 0)
     throw new Error(command + " failed. See docs/verification.md");
 }
+const run = (command, ...args) => runWithEnv({}, command, ...args);
 try {
   require.resolve("playwright-core");
   const dir = require("./report.cjs").runDirectory();
   const metrics = path.join(dir, "performance.json");
   console.log("Performance report:", metrics);
   run(process.execPath, "--test", "checks/visual.test.cjs");
+  run(process.execPath, "--test", "checks/frontend.test.cjs");
   run("go", "vet", "./...");
+  runWithEnv({ GOOS: "windows", GOARCH: "amd64" }, "go", "vet", "./...");
+  runWithEnv(
+    { GOOS: "windows", GOARCH: "amd64" },
+    "go",
+    "build",
+    "-trimpath",
+    "-ldflags=-s -w -H=windowsgui",
+    "-o",
+    winBinary,
+    ".",
+  );
   run("go", "test", "-v", "-count=1", "./...");
   run("go", "test", "-c", "-o", binary);
   try {

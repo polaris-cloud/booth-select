@@ -17,7 +17,7 @@ node checks/verify.cjs
 node checks/verify.cjs --headed
 ```
 
-[验证入口](../checks/verify.cjs) 顺序执行像素算法测试、Go 静态检查和测试（含架构规则），再编译临时测试程序，运行性能和 [Chrome 场景](../checks/browser.cjs)。每次使用新的端口、活动、交付目录和浏览器上下文。测试只驱动内置虚构样例，文件夹选择由脚本替代。无需启动正式程序。默认无头模式没有桌面窗口。
+[验证入口](../checks/verify.cjs) 顺序执行像素算法测试、[前端契约与逻辑测试](../checks/frontend.test.cjs)、本机及 Windows x64 交叉静态检查与 GUI 编译、Go 测试（含架构规则与 [HTTP API 契约测试](../api_contract_test.go)），再编译临时测试程序，运行性能和 [Chrome 场景](../checks/browser.cjs)。每次使用新的端口、活动、交付目录和浏览器上下文。测试只驱动内置虚构样例，文件夹选择由脚本替代。无需启动正式程序。默认无头模式没有桌面窗口；如本机浏览器不在默认路径，可通过环境变量 `BOOTH_CHROME` 指定可执行文件。
 
 ## 如何读结果
 

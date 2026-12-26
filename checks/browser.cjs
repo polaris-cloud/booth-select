@@ -28,8 +28,9 @@ async function fixtureURL() {
   throw new Error("示例活动服务未启动");
 }
 async function run() {
+  const executablePath = process.env.BOOTH_CHROME || undefined;
   const browser = await chromium.launch({
-    channel: "chrome",
+    ...(executablePath ? { executablePath } : { channel: "chrome" }),
     headless: !headed,
     slowMo: headed ? 350 : 0,
   });
