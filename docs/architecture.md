@@ -7,7 +7,7 @@
 | 边界 | 实现与责任 | 出错时先查 |
 | --- | --- | --- |
 | 启动与生命周期 | [main.go](../main.go) 启动回环 HTTP 服务、检查会话和来源、串行化变更。[Windows 入口](../platform_windows.go) 负责锁、浏览器和原生选择器 | 端口、单实例、已退出或过期会话 |
-| 发现与配置 | [settings.go](../settings.go) 保存本机设置，[today.go](../today.go) 根据当天修改时间找活动并复核目录身份 | 目录层级、电脑日期、过期活动列表 |
+| 发现与配置 | [settings.go](../settings.go) 保存本机设置，[today.go](../today.go) 扫描根目录下全部含 `Prints` 或 `Originals` 的活动并复核目录身份 | 目录层级、文件夹创建时间、过期活动列表 |
 | 浏览与进度 | [catalog.go](../catalog.go) 扫描和对账，[images.go](../images.go) 生成缩略图、读取大图 | 同名照片要区分活动和目录，换图时要比较内容摘要 |
 | 网页 | [index.html](../web/index.html)、[app.js](../web/app.js)、[settings.js](../web/settings.js)、[样式](../web/style.css) | 界面使用服务端分配的编号，检查加载、选中、排除和保存中状态 |
 | 交付 | [export.go](../export.go) 核对来源、复制到任务临时目录、再次核验、独占发布 | 页面确认路径与服务端目标一致，错误不能变成成功状态 |

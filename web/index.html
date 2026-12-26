@@ -51,11 +51,49 @@
         <div class="formats">
           Prints &nbsp; / &nbsp; Originals <b>·</b> JPG &nbsp; JPEG &nbsp; PNG
         </div>
-        <button id="quickSetup" class="link">设置自动查找当天活动</button>
+        <button id="quickSetup" class="link">设置活动根目录</button>
       </div>
       <footer>
         <span data-icon="shield">照片仅在本机处理，原文件保持不变</span>
       </footer>
+    </main>
+    <main id="events" hidden>
+      <section class="head">
+        <div>
+          <button class="link" id="backToWork" data-icon="left" hidden>
+            返回当前活动
+          </button>
+          <h1>活动列表</h1>
+          <p id="eventsMeta"></p>
+        </div>
+        <div class="grow"></div>
+        <button
+          id="refreshEvents"
+          class="icon"
+          data-icon="reload"
+          title="刷新活动列表"
+          aria-label="刷新活动列表"
+        ></button>
+        <button id="pickEvent" data-icon="folder">手动选择</button>
+        <button id="changeRoot" data-icon="settings">更改目录</button>
+      </section>
+      <div class="tools">
+        <div id="eventSort" role="group" aria-label="排序方式">
+          <button data-sort="created">创建时间</button
+          ><button data-sort="latest">最近照片</button
+          ><button data-sort="name">名称</button>
+        </div>
+        <span id="eventSortHint"></span>
+        <div class="grow"></div>
+        <input
+          id="eventSearch"
+          type="search"
+          placeholder="筛选活动名称…"
+          aria-label="筛选活动名称"
+        />
+      </div>
+      <div id="eventItems" class="eventGrid" aria-label="活动列表"></div>
+      <div id="eventsBlank" hidden></div>
     </main>
     <main id="work" hidden>
       <section class="head">

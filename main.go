@@ -74,7 +74,7 @@ func (s *server) action(op string, req request) (any, error) {
 		}{s.settings, version}, nil
 	case "root", "output", "toggle-updates":
 		return s.configure(op, req)
-	case "today":
+	case "events":
 		return s.discover(time.Now())
 	case "current":
 		return a, nil

@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-func TestToday(t *testing.T) {
+func TestDiscoverEvents(t *testing.T) {
 	root, err := canonical(t.TempDir())
 	must(t, err)
 	s := &server{settings: Settings{Root: root}}
@@ -23,11 +23,8 @@ func TestToday(t *testing.T) {
 		must(t, os.WriteFile(path, []byte("mock"), 0600))
 		must(t, os.Chtimes(path, tm, tm))
 	}
-	add("昨日/Prints/a.jpg", now.Add(-17*time.Hour))
-	add("明日/Prints/b.png", now.Add(8*time.Hour))
-	add("昨日/Prints/a.gif", now)
-	add("昨日/Prints/nested/test.jpg", now)
-	add("昨日/Prints/.hidden.png", now)
+	// Non-event folders, hidden folders, and export folders are ignored.
+	add("普通目录/notes.txt", now)
 	add("昨日-交付-2/Prints/a.jpg", now)
 	add(".boothselect-123/Prints/b.jpg", now)
 	events, err := s.discover(now)
@@ -35,38 +32,66 @@ func TestToday(t *testing.T) {
 	if len(events) != 0 {
 		t.Fatal(events)
 	}
+	// Events from any date (including yesterday, tomorrow, and empty Prints/Originals) are listed.
+	add("昨日/Prints/a.jpg", now.Add(-17*time.Hour))
+	add("昨日/Prints/a.gif", now)
+	add("昨日/Prints/nested/test.jpg", now)
+	add("昨日/Prints/.hidden.png", now)
+	add("明日/Prints/b.png", now.Add(8*time.Hour))
+	must(t, os.MkdirAll(filepath.Join(root, "空活动", "Originals"), 0700))
 	add("婚礼 A/Prints/a.JPG", now.Add(-16*time.Hour))
 	add("婚礼 A/Originals/a.png", now.Add(-time.Hour))
 	events, err = s.discover(now)
 	must(t, err)
-	if len(events) != 1 || events[0].Count != 2 || events[0].Latest != "15:00:00" {
-		t.Fatal(events)
+	if len(events) != 4 {
+		t.Fatalf("got %d events: %+v", len(events), events)
 	}
-	path, err := s.eventPath(events[0].Key, now)
+	byName := map[string]Event{}
+	for _, e := range events {
+		byName[e.Name] = e
+	}
+	if e := byName["昨日"]; e.Count != 1 || e.Prints != 1 || e.Originals != 0 || e.Latest != "2026-12-12 23:00:00" || e.CreatedAt == 0 {
+		t.Fatalf("unexpected 昨日: %+v", e)
+	}
+	if e := byName["明日"]; e.Count != 1 || e.Latest != "2026-12-14 00:00:00" {
+		t.Fatalf("unexpected 明日: %+v", e)
+	}
+	if e := byName["空活动"]; e.Count != 0 || e.Latest != "" || e.LatestAt != 0 || e.Created == "" {
+		t.Fatalf("unexpected 空活动: %+v", e)
+	}
+	if e := byName["婚礼 A"]; e.Count != 2 || e.Prints != 1 || e.Originals != 1 || e.Latest != "2026-12-13 15:00:00" {
+		t.Fatalf("unexpected 婚礼 A: %+v", e)
+	}
+	path, err := s.eventPath(byName["婚礼 A"].Key, now)
 	must(t, err)
 	if path != filepath.Join(root, "婚礼 A") {
 		t.Fatal(path)
 	}
-	old := events[0].Key
+	emptyPath, err := s.eventPath(byName["空活动"].Key, now)
+	must(t, err)
+	if emptyPath != filepath.Join(root, "空活动") {
+		t.Fatal(emptyPath)
+	}
+	old := byName["婚礼 A"].Key
 	add("年会/Originals/new.JpEg", now)
 	events, err = s.discover(now)
 	must(t, err)
-	if len(events) != 2 || events[0].Name != "年会" {
-		t.Fatal(events)
+	if len(events) != 5 {
+		t.Fatalf("got %d events: %+v", len(events), events)
 	}
 	for _, id := range []string{old, "../Prints", "", "年会"} {
 		if _, err = s.eventPath(id, now); err == nil {
 			t.Fatal("accepted stale or untrusted event")
 		}
 	}
-	add("年会/Originals/tomorrow.jpg", now.AddDate(0, 0, 1))
-	if _, err = s.eventPath(events[0].Key, now.AddDate(0, 0, 1)); err == nil {
-		t.Fatal("midnight")
+	byName = map[string]Event{}
+	for _, e := range events {
+		byName[e.Name] = e
 	}
 	// Keep the original alive to avoid an inode reuse on Unix.
 	must(t, os.Rename(path, filepath.Join(root, "moved")))
 	add("婚礼 A/Prints/b.JPG", now)
-	if _, err = s.eventPath(events[1].Key, now); err == nil {
+	if _, err = s.eventPath(byName["婚礼 A"].Key, now); err == nil {
 		t.Fatal("accepted replaced folder")
 	}
 	if err = os.Symlink(filepath.Join(root, "年会"), filepath.Join(root, "外部链接")); err == nil {
